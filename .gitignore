@@ -1,0 +1,13 @@
+.DS_Store
+*.log
+artifacts/
+out/
+.ccache/
+.venv/
+__pycache__/
+*.pyc
+.idea
+
+# Vendor firmware blobs dumped from the user's own device (not OrangeFox code,
+# and not redistributable). SHASUMS is kept as the provenance/integrity record.
+overrides/prebuilt/
