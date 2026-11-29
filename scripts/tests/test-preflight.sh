@@ -15,9 +15,19 @@ BOARD_MKBOOTIMG_ARGS := --header_version 4 --ramdisk_offset 0xa4d00000
 EOF
 assert_status 1 bash "$REPO/scripts/check-boot-offsets.sh" "$TMP/overflow.mk"
 
-# 2) The real device tree BoardConfig must pass.
-assert_status 0 bash "$REPO/scripts/check-boot-offsets.sh" \
-  /Users/longmo/code/PD2415/BoardConfig.mk
+# 2) The real device tree BoardConfig must pass (if a device-tree checkout is
+#    available next to this repo or via DEVICE_TREE_SOURCE). Otherwise use a
+#    checked-in-constants fixture so the test stays portable on a fresh clone.
+DT_BASE="${DEVICE_TREE_SOURCE:-$(cd "$REPO/.." && pwd)/PD2415}/BoardConfig.mk"
+if [[ -f "$DT_BASE" ]]; then
+  assert_status 0 bash "$REPO/scripts/check-boot-offsets.sh" "$DT_BASE"
+else
+  cat > "$TMP/real.mk" <<'EOF'
+BOARD_KERNEL_BASE := 0x80000000
+BOARD_MKBOOTIMG_ARGS := --header_version 4 --kernel_offset 0x00000000 --ramdisk_offset 0x24b00000 --tags_offset 0x07c80000 --dtb_offset 0x07c80000
+EOF
+  assert_status 0 bash "$REPO/scripts/check-boot-offsets.sh" "$TMP/real.mk"
+fi
 
 # 3) A 133-byte Git LFS pointer must be rejected.
 # assert_lfs_object calls die -> exit 1, so run it in a subshell or the whole

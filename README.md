@@ -8,7 +8,7 @@ PD2415 / OrangeFox 14.1 的**本地增量构建**工具仓库。目的：不再�
 
 | 仓库 | 角色 | 本仓库对它做什么 |
 |---|---|---|
-| `/Users/longmo/code/PD2415`（设备树） | 构建输入 | **只读**；`prepare-device-tree.sh` 先复制到 `/Users/longmo/twrp/device-tree-work`，原仓库绝不写入 |
+| `long36708/PD2415`（设备树，同级克隆） | 构建输入 | **只读**；`prepare-device-tree.sh` 先复制到 `$WORK_ROOT/device-tree-work`，原仓库绝不写入 |
 | `long36708/ROTHKO_Twrp`（GitHub Actions） | 继续做发版 / 回归 | **完全不修改**，workflow 保持原样 |
 | 本仓库 | 本地构建配方 + 工具 | 自包含：manifest、补丁、校验脚本都是副本 |
 
@@ -46,26 +46,32 @@ docs/
   superpowers/plans/               实施计划
 ```
 
+## 前置条件（其他人必读）
+
+1. **设备树**：本仓库不含设备树。把 `long36708/PD2415` 克隆到本仓库的**同级目录**，得到 `<parent>/PD2415/`（也可用 `DEVICE_TREE_SOURCE` 指向任意位置）。构建全程只读它。
+2. **Docker Desktop**：建议 16 GiB+ 内存、48 GiB swap、100 GiB+ 可用磁盘。源码/out/ccache 放在 Docker 命名卷（VM 内原生 ext4），**不要** bind mount 到 macOS APFS。
+3. **GitHub SSH**：`--sync` 会把 GitHub 远程改成 SSH 并只读挂载 `~/.ssh`，先确认 `ssh -T git@github.com` 能认证。
+4. **厂商固件（可选）**：`overrides/prebuilt/` 下的 platform 片段与 dtb 是从设备官方分区 dump 的固件，因版权不入库；缺失时脚本会跳过，构建使用设备树自带的 16.1 版 LFS 片段（仍能编译）。要复刻作者本机的 17.2 适配镜像，从自己的设备提取这两个文件放到该目录（sha256 须匹配 `overrides/SHASUMS`，获取方法见该文件的注释）。
+
 ## 快速开始
 
 ```bash
-# 0. 启动 Docker Desktop。磁盘为按需增长的稀疏盘（容器内可见 ~834 GiB 可用），
-#    内存 22 GiB + 48 GiB swap，无需改设置。
-#    LFS 对象由 prepare-device-tree.sh 自动下载到工作副本：
-#    不需要 git-lfs，也不会写入 PD2415 仓库。
+# 0. 克隆本仓库 + 同级克隆 PD2415 设备树；启动 Docker Desktop。
 
-# 1. 构建镜像（一次）。BUILD_UID 必须等于宿主 UID，--sync 时会只读挂载 ~/.ssh。
+# 1. 构建镜像（一次）。BUILD_UID 必须等于宿主 UID。
 docker build --build-arg BUILD_UID=$(id -u) --build-arg BUILD_GID=$(id -g) \
   -t ofox-build:14.1 .
 
-# 2. 一次性同步源码（约 2–4h，仅此一次；GitHub 项目走容器内的宿主 SSH key）
+# 2. 一次性同步源码（约 2–4h，仅此一次）
 ./scripts/local-build.sh --sync
 
 # 3. 日常增量构建（实测 3–5 min）
 ./scripts/local-build.sh
 ```
 
-产物落在 `/Users/longmo/twrp/artifacts/`：`PD2415-vendor-boot.img`（严格 128 MiB）、`.sha256`、`OrangeFox-*.img`、`OrangeFox-*.zip`、`build-info.md`、`orangefox-build.log`。
+默认路径都可用环境变量覆盖：`DEVICE_TREE_SOURCE`（设备树）、`WORK_ROOT`（工作副本与产物根目录，默认 `$TMPDIR/pd2415-orangefox`，其中含 `device-tree-work/` 与 `artifacts/`）、`ARTIFACTS`、`SRC_VOL`/`OUT_VOL`/`CCACHE_VOL`（Docker 卷名）。
+
+产物落在 `$ARTIFACTS`（默认 `$TMPDIR/pd2415-orangefox/artifacts/`）：`PD2415-vendor-boot.img`（严格 128 MiB）、`.sha256`、`OrangeFox-*.img`、`OrangeFox-*.zip`、`build-info.md`、`orangefox-build.log`。
 
 **增量为什么这么快**：设备树无变化时跳过 `make`/soong_ui 的全量 Android.bp 分析（AOSP 14 上每次约 70–80 min），直接
 `ninja -f out/combined-twrp_PD2415.ninja vendorbootimage -j8`。若改了源码、升级了 OrangeFox 基线或改过 `Android.bp`，
@@ -74,9 +80,9 @@ docker build --build-arg BUILD_UID=$(id -u) --build-arg BUILD_GID=$(id -g) \
 ## 关键约束
 
 - 源码树 / `out/` / `ccache` 在 Docker **命名卷**（VM 内原生 ext4）：`ofox-src`、`ofox-out`、`ofox-ccache`。绝不 bind mount 到 macOS APFS（大小写不敏感 + FD 上限，曾导致构建失败）。
-- 不复用 `/Users/longmo/twrp/aosp-16`（AOSP 16 TWRP minimal，与 OrangeFox 14.1 基线不兼容）。
+- 不复用 AOSP 16 TWRP minimal 树（与 OrangeFox 14.1 基线不兼容）。
 - `prebuilt/vendor_ramdisk/platform.cpio.lz4` 是 Git LFS 指针（真实对象 50,706,112 字节）。`prepare-device-tree.sh` 通过 LFS batch API 直接下载到工作副本并校验 sha256，因此**无需安装 git-lfs、无需在旧仓库执行 `git lfs pull`**。
-- 设备树工作副本 `/Users/longmo/twrp/device-tree-work` 每次构建前从 `PD2415` 重新 rsync（幂等），改了设备树直接构建即可生效。
+- 设备树工作副本 `$WORK_ROOT/device-tree-work` 每次构建前从 `PD2415` 重新 rsync（幂等），改了设备树直接构建即可生效。
 - `overrides/prebuilt/` 下的 platform 片段与 dtb 是**从设备官方分区 dump 的厂商固件**（非 OrangeFox 代码），因版权与体积不纳入 git；`overrides/SHASUMS` 记录了它们的 sha256。自行构建时需从自己的设备提取并放到该目录，sha256 必须与 SHASUMS 一致。
 - 用 CI 的低内存参数，但并行度按本机调整：`-j8`（CI 因 4 vCPU 用 `-j4`）、`GOMEMLIMIT=3GiB`、`GOGC=20`、`OF_LOW_MEMORY_BUILD=1`、`OF_BUILD_JOBS`/`NINJA_ARGS`/`SOONG_UI_NINJA_ARGS`。
 - 容器内存 **20 GiB**：AOSP 14 的 `soong_ui` 用 `env -i` 空环境启动 `soong_build`，`GOMEMLIMIT`/`SOONG_GOMEMLIMIT` 都传不进去，冷分析峰值约 17–18 GiB。运行中可用 `docker update --memory 20g --memory-swap 40g <容器>` 提高限额。

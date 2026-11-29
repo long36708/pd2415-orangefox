@@ -9,8 +9,8 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/lib/common.sh"
 
-SRC="${DEVICE_TREE_SOURCE:-/Users/longmo/code/PD2415}"
-WORK="${DEVICE_TREE_WORK:-/Users/longmo/twrp/device-tree-work}"
+SRC="${DEVICE_TREE_SOURCE:-$(cd "$(dirname "$0")/../.." 2>/dev/null && pwd)/PD2415}"
+WORK="${DEVICE_TREE_WORK:-${TMPDIR:-/tmp}/pd2415-orangefox/device-tree-work}"
 LFS_OID=b8d6bf107e1618ee0c82df83b0f44a0b5a282cc07b21ce89183982641e7d3749
 LFS_SIZE=50706112
 LFS_REL=prebuilt/vendor_ramdisk/platform.cpio.lz4
@@ -18,7 +18,7 @@ LFS_BATCH=https://github.com/long36708/PD2415.git/info/lfs/objects/batch
 # GitHub's public LFS media endpoint needs no signed URL and supports Range
 # resume, which is far more reliable here than the signed github-cloud href.
 LFS_MEDIA_URL="https://media.githubusercontent.com/media/long36708/PD2415/main/$LFS_REL"
-LFS_CACHE="${LFS_CACHE:-/Users/longmo/twrp/lfs-cache/platform.cpio.lz4}"
+LFS_CACHE="${LFS_CACHE:-${TMPDIR:-/tmp}/pd2415-orangefox/lfs-cache/platform.cpio.lz4}"
 
 lfs_valid() {
   local f="$1" size
@@ -117,9 +117,21 @@ fi
 # device (dumped from the official slot b partition), not from the old repo.
 OVR="${OVERRIDES_DIR:-$(cd "$HERE/.." && pwd)/overrides}"
 if [[ -f "$OVR/SHASUMS" ]]; then
-  (cd "$OVR" && sha256sum --check --strict SHASUMS)
-  rsync -a "$OVR/" "$WORK/"
-  log "applied 17.2 baseline overrides: platform fragment + dtb"
+  # SHASUMS is committed but the firmware blobs it pins are not (they come from
+  # the user's own device and are not redistributable). A fresh clone has the
+  # SHASUMS file but no blobs — treat that as "overrides not installed" rather
+  # than failing, so a public checkout still builds with the stock LFS object.
+  missing=0
+  while read -r sum file; do
+    [[ -f "$OVR/$file" ]] || missing=$((missing+1))
+  done < "$OVR/SHASUMS"
+  if [[ "$missing" -eq 0 ]]; then
+    (cd "$OVR" && sha256sum --check --strict SHASUMS)
+    rsync -a "$OVR/" "$WORK/"
+    log "applied 17.2 baseline overrides: platform fragment + dtb"
+  else
+    log "overrides/ has SHASUMS but $missing firmware blob(s) missing — skipping (see README to obtain them)"
+  fi
 fi
 
 # Record the source commit (read-only) so build-info.md stays meaningful even

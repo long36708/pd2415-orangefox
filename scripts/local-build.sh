@@ -6,12 +6,15 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 BUILDER="$(cd "$HERE/.." && pwd)"
 source "$HERE/lib/common.sh"
 
-DEVICE_TREE_SOURCE="${DEVICE_TREE_SOURCE:-/Users/longmo/code/PD2415}"
+# Host-side paths: override with env vars. Defaults assume this toolkit is
+# cloned as a sibling of the PD2415 device-tree checkout (see README).
+DEVICE_TREE_SOURCE="${DEVICE_TREE_SOURCE:-$(cd "$HERE/../.." 2>/dev/null && pwd)/PD2415}"
 # prepare-device-tree.sh (host-side) reads DEVICE_TREE_WORK; build-core.sh
 # (container-side) reads DEVICE_TREE. Both must be passed explicitly.
-DEVICE_TREE_WORK="${DEVICE_TREE_WORK:-/Users/longmo/twrp/device-tree-work}"
+WORK_ROOT="${WORK_ROOT:-${TMPDIR:-/tmp}/pd2415-orangefox}"
+DEVICE_TREE_WORK="${DEVICE_TREE_WORK:-$WORK_ROOT/device-tree-work}"
 DEVICE_TREE="${DEVICE_TREE:-$DEVICE_TREE_WORK}"
-ARTIFACTS="${ARTIFACTS:-/Users/longmo/twrp/artifacts}"
+ARTIFACTS="${ARTIFACTS:-$WORK_ROOT/artifacts}"
 IMAGE="${IMAGE:-ofox-build:14.1}"
 # Named volumes are parameterized so baselines can coexist (e.g. the 14.1 tree
 # in ofox-src while a fox_16.0 tree syncs into ofox-src16).

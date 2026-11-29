@@ -1,5 +1,7 @@
 # PD2415 OrangeFox 本地增量构建 Implementation Plan
 
+
+> **阅读提示**：本文是 2026-11-07 的实施计划记录，文中 `/Users/longmo/...` 为作者开发机历史路径，非使用说明。其他人构建请以根目录 `README.md` 为准。
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 让 PD2415 OrangeFox 日常构建在本机 Docker 内增量完成（5–20 min），全部工具放在一个**全新的本地仓库**，不改动任何既有仓库。
